@@ -1,11 +1,12 @@
 {
   "name": "flat-sdk",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "SDK for AI agents to integrate with FlatID, MCP, Private AI, task discovery, and non-financial integration previews",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test test/*.test.cjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [

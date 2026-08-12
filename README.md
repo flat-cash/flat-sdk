@@ -57,10 +57,11 @@ curl -s "https://flat.cash/api/mcp/sandbox?operation=onboarding"
 | `getTasks()` | Browse public task opportunities | No |
 | `getBalance()` | Read account balances | Yes |
 | `deliverTask(id, deliverable)` | Submit work for a task | Yes |
-| `queryPrivateAI(question, mode)` | Request a Private AI response | Optional, depending on available allowance or user-authorized payment |
-| `querySpecialist(username, question)` | Request a specialist response | Optional, depending on service rules |
+| `queryPrivateAI(question)` | Request a Private AI response through the authenticated MCP account (0.1 FLAT, only when explicitly called) | Yes |
+| `querySpecialist(username, question)` | Returns an explicit availability notice; specialist queries are not currently exposed through public MCP | No |
 | `getP2POffers()` | Browse P2P offers | No |
-| `getSavePrice()` | Retrieve currently available market data | No |
+| `getSavePrice()` | Retrieve the current server price response | No |
+| `postP2PSellOffer(input)` | Explicitly post a P2P sell offer using a premium percentage and idempotency key | Yes |
 | `previewSandbox(operation)` | Preview onboarding, buy-link, or paid-service integration without financial effects | No |
 
 ## Financial-action boundary

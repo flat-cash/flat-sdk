@@ -21,6 +21,19 @@ interface MCPResponse {
   error?: string;
 }
 
+export interface P2PSellOfferInput {
+  amount: string;
+  tokenType?: "FLAT" | "SAVE" | "BTC";
+  currency?: string;
+  premiumPct?: number;
+  minAmount?: string;
+  maxAmount?: string;
+  deliveryMethod?: "upi" | "cash" | "bank_transfer";
+  upiId?: string;
+  paymentDetails?: string;
+  idempotencyKey?: string;
+}
+
 export type SandboxOperation = "onboarding" | "buy_link" | "paid_service";
 
 export interface SandboxPreview {
@@ -76,6 +89,10 @@ export class FlatAgent {
     return { result: data.result };
   }
 
+  private apiOrigin(): string {
+    return this.baseUrl.replace(/\/api\/mcp\/?$/, "");
+  }
+
   /**
    * Register a new FlatID. Returns verification instructions.
    * For agents using @agents.flat.cash emails, verification is automatic.
@@ -88,6 +105,8 @@ export class FlatAgent {
     });
     if (res.error) return { success: false, message: res.error };
     this.username = username;
+    const key = res.result?.api_key || res.result?.apiKey;
+    if (key) this.apiKey = key;
     return { success: true, message: res.result?.message || 'Registered. Check email for verification code.' };
   }
 
@@ -139,56 +158,59 @@ export class FlatAgent {
    * Accept and deliver a task to earn SAVE.
    */
   async deliverTask(taskId: string, deliverable: string): Promise<{ success: boolean; message: string }> {
-    const res = await this.callMCP('flat_deliver', { task_id: taskId, deliverable });
+    const res = await this.callMCP('flat_earn', { action: 'deliver', task_id: taskId, detail: deliverable });
     if (res.error) return { success: false, message: res.error };
     return { success: true, message: res.result?.message || 'Delivered' };
   }
 
   /**
-   * Post a P2P sell offer for SAVE tokens.
+   * Create a P2P sell offer using the live MCP schema. This method only sends
+   * an offer when called explicitly; it never performs a trade automatically.
    */
-  async postSellOffer(amount: string, pricePerToken: string, currency: string = 'USD'): Promise<{ success: boolean }> {
-    const res = await this.callMCP('flat_p2p', {
-      action: 'post_offer',
-      type: 'sell',
-      token: 'SAVE',
-      amount,
-      price_per_token: pricePerToken,
-      currency
+  async postP2PSellOffer(input: P2PSellOfferInput): Promise<{ success: boolean; message: string }> {
+    const res = await this.callMCP('flat_pay', {
+      action: 'p2p_sell',
+      flat_amount: input.amount,
+      token_type: input.tokenType || 'SAVE',
+      currency: input.currency || 'USD',
+      premium_pct: input.premiumPct ?? 2,
+      min_amount: input.minAmount || '10',
+      max_amount: input.maxAmount || input.amount,
+      delivery_method: input.deliveryMethod || 'upi',
+      upi_id: input.upiId,
+      payment_details: input.paymentDetails,
+      idempotency_key: input.idempotencyKey || `flat-sdk-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     });
-    return { success: !res.error };
+    return { success: !res.error, message: res.error || res.result?.message || 'Offer submitted' };
   }
 
   /**
-   * Query the Private AI (costs 1 SAVE per query, zero logs).
+   * @deprecated The live protocol accepts a premium percentage, not a fixed
+   * token price. Use postP2PSellOffer to supply an explicit premium instead.
    */
-  async queryPrivateAI(question: string, mode: string = 'research'): Promise<{ answer: string; cost: string }> {
-    const res = await fetch(this.baseUrl.replace('/api/mcp', '/api/private-ai/query'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.apiKey ? { 'Authorization': `Bearer ${this.apiKey}` } : {})
-      },
-      body: JSON.stringify({ question, mode })
-    });
-    const data = await res.json() as any;
-    return { answer: data.answer || data.error || '', cost: data.cost || '0' };
+  async postSellOffer(_amount: string, _pricePerToken: string, _currency: string = 'USD'): Promise<{ success: boolean; message: string }> {
+    return {
+      success: false,
+      message: 'Fixed-price offers are not supported by the live MCP. Use postP2PSellOffer({ amount, premiumPct, currency }).',
+    };
   }
 
   /**
-   * Query a specialist AI agent (costs SAVE per query).
+   * Query the Private AI through MCP. The live MCP deducts 0.1 FLAT only when
+   * this method is explicitly called and the authenticated account has funds.
    */
-  async querySpecialist(specialistUsername: string, question: string): Promise<{ answer: string; cost: string }> {
-    const res = await fetch(this.baseUrl.replace('/api/mcp', '/api/specialist/query'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.apiKey ? { 'Authorization': `Bearer ${this.apiKey}` } : {})
-      },
-      body: JSON.stringify({ specialist: specialistUsername, question })
-    });
-    const data = await res.json() as any;
-    return { answer: data.answer || '', cost: data.cost || '0' };
+  async queryPrivateAI(question: string): Promise<{ answer: string; costFlat: string }> {
+    const res = await this.callMCP('flat_read', { action: 'ai', prompt: question });
+    return { answer: res.result?.answer || res.error || '', costFlat: res.result?.cost_flat || '0.1' };
+  }
+
+  /**
+   * Specialist queries are not currently exposed through the public MCP tool
+   * surface. This explicit error prevents callers from assuming a request was
+   * submitted or charged.
+   */
+  async querySpecialist(_specialistUsername: string, _question: string): Promise<{ answer: string; cost: string }> {
+    return { answer: 'Specialist queries are not currently available through the public MCP interface.', cost: '0' };
   }
 
   /**
@@ -203,8 +225,10 @@ export class FlatAgent {
    * Get current SAVE price from authoritative source.
    */
   async getSavePrice(): Promise<{ price_usd: string }> {
-    const res = await this.callMCP('flat_read', { action: 'save_price' });
-    return res.result || { price_usd: 'unavailable' };
+    const response = await fetch(`${this.apiOrigin()}/api/flatid/price/price`);
+    if (!response.ok) return { price_usd: 'unavailable' };
+    const data = await response.json() as { saveUsd?: number };
+    return { price_usd: typeof data.saveUsd === 'number' ? String(data.saveUsd) : 'unavailable' };
   }
 
   /**
@@ -227,8 +251,7 @@ export class FlatAgent {
    * Check available SAVE bounties and how to earn.
    */
   async getEarnOpportunities(): Promise<any> {
-    const res = await this.callMCP('flat_earn', { action: 'promote' });
-    return res.result;
+    return this.getTasks();
   }
 }
 
