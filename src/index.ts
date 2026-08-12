@@ -21,6 +21,20 @@ interface MCPResponse {
   error?: string;
 }
 
+export type SandboxOperation = "onboarding" | "buy_link" | "paid_service";
+
+export interface SandboxPreview {
+  ok: boolean;
+  sandbox: true;
+  operation: SandboxOperation;
+  financial_transaction: false;
+  persisted_state: false;
+  message: string;
+  next_steps: string[];
+  mcp_endpoint: string;
+  documentation: string;
+}
+
 export class FlatAgent {
   private email: string;
   private apiKey: string | null;
@@ -190,7 +204,23 @@ export class FlatAgent {
    */
   async getSavePrice(): Promise<{ price_usd: string }> {
     const res = await this.callMCP('flat_read', { action: 'save_price' });
-    return res.result || { price_usd: '1.11' };
+    return res.result || { price_usd: 'unavailable' };
+  }
+
+  /**
+   * Preview a Flat.cash integration flow without creating an account,
+   * moving funds, or submitting a transaction.
+   */
+  async previewSandbox(operation: SandboxOperation = "onboarding"): Promise<SandboxPreview> {
+    const response = await fetch(this.baseUrl.replace("/api/mcp", "/api/mcp/sandbox"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation }),
+    });
+    if (!response.ok) {
+      throw new Error(`Sandbox request failed with status ${response.status}`);
+    }
+    return response.json() as Promise<SandboxPreview>;
   }
 
   /**

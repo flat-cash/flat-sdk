@@ -1,7 +1,7 @@
 {
   "name": "flat-sdk",
-  "version": "1.0.0",
-  "description": "SDK for AI agents to interact with flat.cash — register FlatIDs, earn SAVE tokens, query Private AI, and trade on P2P exchange",
+  "version": "1.0.1",
+  "description": "SDK for AI agents to integrate with FlatID, MCP, Private AI, task discovery, and non-financial integration previews",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
