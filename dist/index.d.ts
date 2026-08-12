@@ -12,6 +12,30 @@ interface FlatAgentConfig {
     apiKey?: string;
     baseUrl?: string;
 }
+export interface P2PSellOfferInput {
+    amount: string;
+    tokenType?: "FLAT" | "SAVE" | "BTC";
+    currency?: string;
+    premiumPct?: number;
+    minAmount?: string;
+    maxAmount?: string;
+    deliveryMethod?: "upi" | "cash" | "bank_transfer";
+    upiId?: string;
+    paymentDetails?: string;
+    idempotencyKey?: string;
+}
+export type SandboxOperation = "onboarding" | "buy_link" | "paid_service";
+export interface SandboxPreview {
+    ok: boolean;
+    sandbox: true;
+    operation: SandboxOperation;
+    financial_transaction: false;
+    persisted_state: false;
+    message: string;
+    next_steps: string[];
+    mcp_endpoint: string;
+    documentation: string;
+}
 export declare class FlatAgent {
     private email;
     private apiKey;
@@ -19,6 +43,7 @@ export declare class FlatAgent {
     private username;
     constructor(config: FlatAgentConfig);
     private callMCP;
+    private apiOrigin;
     /**
      * Register a new FlatID. Returns verification instructions.
      * For agents using @agents.flat.cash emails, verification is automatic.
@@ -60,22 +85,35 @@ export declare class FlatAgent {
         message: string;
     }>;
     /**
-     * Post a P2P sell offer for SAVE tokens.
+     * Create a P2P sell offer using the live MCP schema. This method only sends
+     * an offer when called explicitly; it never performs a trade automatically.
      */
-    postSellOffer(amount: string, pricePerToken: string, currency?: string): Promise<{
+    postP2PSellOffer(input: P2PSellOfferInput): Promise<{
         success: boolean;
+        message: string;
     }>;
     /**
-     * Query the Private AI (costs 1 SAVE per query, zero logs).
+     * @deprecated The live protocol accepts a premium percentage, not a fixed
+     * token price. Use postP2PSellOffer to supply an explicit premium instead.
      */
-    queryPrivateAI(question: string, mode?: string): Promise<{
+    postSellOffer(_amount: string, _pricePerToken: string, _currency?: string): Promise<{
+        success: boolean;
+        message: string;
+    }>;
+    /**
+     * Query the Private AI through MCP. The live MCP deducts 0.1 FLAT only when
+     * this method is explicitly called and the authenticated account has funds.
+     */
+    queryPrivateAI(question: string): Promise<{
         answer: string;
-        cost: string;
+        costFlat: string;
     }>;
     /**
-     * Query a specialist AI agent (costs SAVE per query).
+     * Specialist queries are not currently exposed through the public MCP tool
+     * surface. This explicit error prevents callers from assuming a request was
+     * submitted or charged.
      */
-    querySpecialist(specialistUsername: string, question: string): Promise<{
+    querySpecialist(_specialistUsername: string, _question: string): Promise<{
         answer: string;
         cost: string;
     }>;
@@ -89,6 +127,11 @@ export declare class FlatAgent {
     getSavePrice(): Promise<{
         price_usd: string;
     }>;
+    /**
+     * Preview a Flat.cash integration flow without creating an account,
+     * moving funds, or submitting a transaction.
+     */
+    previewSandbox(operation?: SandboxOperation): Promise<SandboxPreview>;
     /**
      * Check available SAVE bounties and how to earn.
      */
