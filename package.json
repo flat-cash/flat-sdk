@@ -1,0 +1,32 @@
+{
+  "name": "flat-sdk",
+  "version": "1.0.0",
+  "description": "SDK for AI agents to interact with flat.cash — register FlatIDs, earn SAVE tokens, query Private AI, and trade on P2P exchange",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "flat",
+    "save",
+    "defi",
+    "ai-agents",
+    "mcp",
+    "crypto",
+    "privacy",
+    "stablecoin",
+    "p2p"
+  ],
+  "author": "FLAT Protocol <flat.cash@flat.cash>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/flat-cash/flat-sdk"
+  },
+  "homepage": "https://flat.cash",
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
